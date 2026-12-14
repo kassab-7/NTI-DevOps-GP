@@ -24,7 +24,7 @@
   notify: Restart ssh
 
 - name: Check the SSH configuration is valid
-  ansible.builtin.command: sshd -t
+  ansible.builtin.shell: mkdir -p /run/sshd && sshd -t
   changed_when: false
 
 - name: Deny all incoming traffic by default
