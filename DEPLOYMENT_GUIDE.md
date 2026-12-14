@@ -168,3 +168,35 @@ curl -k https://<alb-dns>/healthz     -> OK
 
 Final check after the teardown: EC2 Instances, Volumes, Load Balancers, NAT gateways, Elastic IPs and VPCs are all empty in eu-north-1 (screenshots in the final evidence section).
 
+
+### Application running in the browser through the public DNS name
+
+The load balancer answers on HTTPS at its public DNS name. The browser shows "not secure" because the certificate is self-signed, which the task allows.
+
+![browser](docs/t2-13-browser.png)
+
+### Why each AWS resource was used
+
+| Resource | Why it is used | Trade-off or alternative |
+|---|---|---|
+| Own VPC `nti-vpc` (`10.0.0.0/16`) | A dedicated, isolated network where we decide what is public and what is private. The default VPC has only public subnets. A /16 leaves room to add subnets later. | None needed for this size. |
+| Two Availability Zones | Two separate data centers. If one fails, the other keeps serving. The load balancer and the Auto Scaling group both need at least two. | A third AZ would add resilience and cost. |
+| Public subnets | Hold only what must face the internet: the load balancer and the NAT Gateway. | None. |
+| Private subnets | Hold the app servers and the database. They have no route from the internet, so nothing can connect to them directly. | The database shares the private subnets with the app. Isolation between the two is done with security groups. Separate database subnets would be the next step. |
+| Internet Gateway | The door between the public subnets and the internet. The load balancer needs it to receive traffic. | Required. |
+| NAT Gateway `nti-nat` | Lets private instances go out (install packages, reach ECR and Secrets Manager) without letting anything come in. | One NAT keeps cost low, but the private subnet in the other AZ depends on a NAT in eu-north-1a. Production would use one per AZ. VPC endpoints are another option. |
+| Security groups `alb-sg` -> `app-sg` -> `db-sg` | Each layer accepts traffic only from the layer in front of it, by security group, not by IP. New instances from the Auto Scaling group are accepted automatically. No SSH port is open anywhere. | None. |
+| Application Load Balancer `nti-alb` | The single public entry point. It ends TLS, checks instance health, spreads requests across both AZs, and redirects HTTP to HTTPS. It works at layer 7, which is what the redirect needs. | A Network Load Balancer would be faster but cannot redirect HTTP to HTTPS. |
+| Target group `nti-tg` with HTTPS health check on `/healthz` | The list of servers behind the load balancer. `/healthz` only says "the process is up", so a short database problem does not take every server out of rotation. HTTPS to the servers keeps traffic encrypted inside the VPC. | None. |
+| Certificate in ACM (imported, self-signed) | Gives the load balancer a certificate for HTTPS at no cost. The task allows self-signed. | A real deployment would use a certificate from a public CA for a real domain. |
+| Launch template `nti-app-lt` | A fixed, repeatable definition of an app server, so every instance is built the same way. IMDSv2 is required to protect instance credentials from SSRF attacks. There is no key pair because we never use SSH. | None. |
+| Auto Scaling group `nti-asg` (2 / 2 / 4) | Keeps two servers running across two AZs and replaces any that fail. ELB health checks mean it replaces a server whose app is down, not only a server whose VM is down. The 300 s grace period covers the boot and install time. | No scaling policy yet; capacity is fixed at 2. |
+| `t3.micro` instances | Enough for NGINX and a small Flask app, and the cheapest suitable size. | Larger sizes for real load. |
+| Database on EC2 `nti-db` | Task 3 requires Ansible to install and configure PostgreSQL, create the database and user, restrict connections to the app servers, take backups and restore them. That needs a server we control. | RDS would be simpler to run (managed backups, Multi-AZ) but would remove most of the configuration work this project is about. |
+| Separate encrypted EBS volume `nti-db-data` | The data lives apart from the server. If the instance is lost, the volume (set not to delete on termination) can be attached to a new one. Encryption protects data at rest. | A single volume is not redundant; backups to S3 (Task 3) cover that. |
+| Secrets Manager `nti/db-credentials` | Keeps database credentials out of the code, the image and Git. Servers read them at run time, and only the app role can read this one secret. | None. |
+| IAM roles `nti-app-role` and `nti-db-role` | Servers get permissions through roles, so there are no access keys on any server. Each role has only what that server needs (ECR pull for one repository, one secret, Session Manager). | None. |
+| ECR repository `nti-app` | A private registry in the same region, protected by IAM, from which the servers pull the image. Versions are tagged (`v1`) instead of `latest`, so we know what runs and can roll back. | Docker Hub would be public or rate limited. |
+| Session Manager (SSM) | Gives access to the servers for troubleshooting without opening port 22, without key pairs and without public IPs. Access is controlled and logged by IAM. | None. |
+| IAM user `nti-ecr-push` | A narrow identity used only to push the image from a workstation. Its access key is deleted when the work is finished. | In a pipeline a role would be used instead of a user. |
+
