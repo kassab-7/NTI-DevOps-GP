@@ -1,0 +1,20 @@
+---
+# Which version of the app image runs. Change this value to deploy a new version.
+ecr_repository: nti-app
+app_image_tag: v1
+app_dir: /opt/nti-app
+app_container_name: nti-app
+app_workers: 2
+app_memory_limit: 384m
+app_cpu_limit: "1.0"
+
+tls_dir: /etc/nginx/tls
+nginx_client_max_body_size: 1m
+nginx_proxy_connect_timeout: 5s
+nginx_proxy_read_timeout: 30s
+nginx_rate_limit: 10r/s
+nginx_rate_burst: 20
+
+hardening_firewall_rules:
+  - { port: 443, proto: tcp, from_ip: any }
+  - { port: 80, proto: tcp, from_ip: any }

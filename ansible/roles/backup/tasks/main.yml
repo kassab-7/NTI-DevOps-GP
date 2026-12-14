@@ -1,0 +1,51 @@
+---
+- name: Create the local backup directory
+  ansible.builtin.file:
+    path: "{{ backup_dir }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0750"
+
+- name: Install the backup script
+  ansible.builtin.template:
+    src: nti-pg-backup.py.j2
+    dest: /usr/local/bin/nti-pg-backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the restore script
+  ansible.builtin.template:
+    src: nti-pg-restore.py.j2
+    dest: /usr/local/bin/nti-pg-restore
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the backup service
+  ansible.builtin.template:
+    src: nti-pg-backup.service.j2
+    dest: /etc/systemd/system/nti-pg-backup.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd for backup
+
+- name: Install the backup timer
+  ansible.builtin.template:
+    src: nti-pg-backup.timer.j2
+    dest: /etc/systemd/system/nti-pg-backup.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd for backup
+
+- name: Apply systemd changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the daily backup timer
+  ansible.builtin.systemd_service:
+    name: nti-pg-backup.timer
+    state: started
+    enabled: true

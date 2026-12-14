@@ -1,0 +1,54 @@
+---
+- name: Install NGINX
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Remove the default NGINX site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+- name: Configure global NGINX settings (rate limit, real client IP)
+  ansible.builtin.template:
+    src: nti-http.conf.j2
+    dest: /etc/nginx/conf.d/nti-http.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Configure the NGINX site (HTTPS reverse proxy)
+  ansible.builtin.template:
+    src: nti-site.conf.j2
+    dest: /etc/nginx/sites-available/nti.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Enable the NGINX site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/nti.conf
+    dest: /etc/nginx/sites-enabled/nti.conf
+    state: link
+  notify: Reload nginx
+
+- name: Keep NGINX logs for a defined period
+  ansible.builtin.lineinfile:
+    path: /etc/logrotate.d/nginx
+    regexp: '^\s*rotate\s+\d+'
+    line: "\trotate {{ log_retention_days }}"
+    mode: "0644"
+
+- name: Check the NGINX configuration before it is loaded
+  ansible.builtin.command: nginx -t
+  register: nginx_config_test
+  changed_when: false
+
+- name: Make sure NGINX is running and starts on boot
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

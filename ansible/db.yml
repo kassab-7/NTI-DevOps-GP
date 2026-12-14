@@ -1,0 +1,11 @@
+---
+- name: Configure the database server
+  hosts: db
+  become: true
+  gather_facts: true
+  roles:
+    - { role: common, tags: [common] }
+    - { role: hardening, tags: [hardening] }
+    - { role: secrets, tags: [always] }
+    - { role: postgres, tags: [postgres] }
+    - { role: backup, tags: [backup] }

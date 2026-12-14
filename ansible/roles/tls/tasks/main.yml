@@ -1,0 +1,42 @@
+---
+- name: Install the library Ansible needs to create certificates
+  ansible.builtin.apt:
+    name: python3-cryptography
+    state: present
+
+- name: Create the TLS directory
+  ansible.builtin.file:
+    path: "{{ tls_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Create the private key (readable by root only)
+  community.crypto.openssl_privatekey:
+    path: "{{ tls_dir }}/app.key"
+    type: RSA
+    size: 2048
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Create a certificate signing request
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ tls_dir }}/app.key"
+    common_name: "{{ ansible_facts['hostname'] }}"
+    subject_alt_name:
+      - "DNS:{{ ansible_facts['hostname'] }}"
+  register: tls_csr
+
+- name: Create the self-signed certificate
+  community.crypto.x509_certificate:
+    path: "{{ tls_dir }}/app.crt"
+    csr_content: "{{ tls_csr.csr }}"
+    privatekey_path: "{{ tls_dir }}/app.key"
+    provider: selfsigned
+    selfsigned_not_after: "+365d"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx

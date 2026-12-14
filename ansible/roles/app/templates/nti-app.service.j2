@@ -1,0 +1,16 @@
+# Managed by Ansible
+[Unit]
+Description=NTI app container ({{ app_image_tag }})
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+ExecStartPre=-/usr/bin/docker rm -f {{ app_container_name }}
+ExecStart=/usr/bin/docker run --name {{ app_container_name }} --env-file {{ app_dir }}/.env -p 127.0.0.1:{{ app_port }}:{{ app_port }} --memory {{ app_memory_limit }} --cpus {{ app_cpu_limit }} {{ secrets_ecr_registry }}/{{ ecr_repository }}:{{ app_image_tag }}
+ExecStop=/usr/bin/docker stop {{ app_container_name }}
+
+[Install]
+WantedBy=multi-user.target

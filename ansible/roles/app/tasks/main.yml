@@ -1,0 +1,71 @@
+---
+- name: Create the app directory
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Write the app environment file from the secrets store
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  diff: false
+  notify: Restart app
+
+- name: Install the registry login helper
+  ansible.builtin.template:
+    src: nti-ecr-token.py.j2
+    dest: /usr/local/bin/nti-ecr-token
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Log in to the container registry with the instance role
+  ansible.builtin.shell:
+    cmd: set -o pipefail && /usr/local/bin/nti-ecr-token | docker login --username AWS --password-stdin {{ secrets_ecr_registry }}
+    executable: /bin/bash
+  changed_when: false
+  no_log: true
+
+- name: Pull the app image
+  community.docker.docker_image:
+    name: "{{ secrets_ecr_registry }}/{{ ecr_repository }}"
+    tag: "{{ app_image_tag }}"
+    source: pull
+  register: app_image_pull
+  notify: Restart app
+
+- name: Install the systemd service for the app container
+  ansible.builtin.template:
+    src: nti-app.service.j2
+    dest: /etc/systemd/system/nti-app.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart app
+
+- name: Apply systemd and app changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Make sure the app service runs and starts on boot
+  ansible.builtin.systemd_service:
+    name: nti-app
+    state: started
+    enabled: true
+
+- name: Wait until the app answers its health check
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_port }}/healthz"
+    status_code: 200
+  register: app_health
+  until: app_health.status == 200
+  retries: 20
+  delay: 5

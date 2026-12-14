@@ -1,0 +1,13 @@
+---
+- name: Configure application servers
+  hosts: app
+  become: true
+  gather_facts: true
+  roles:
+    - { role: common, tags: [common] }
+    - { role: hardening, tags: [hardening] }
+    - { role: secrets, tags: [always] }
+    - { role: docker, tags: [docker, app] }
+    - { role: tls, tags: [tls, nginx] }
+    - { role: nginx, tags: [nginx] }
+    - { role: app, tags: [app, deploy] }

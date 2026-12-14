@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Restore the newest backup from S3 (or the object key given as an argument)."""
+import os
+import subprocess
+import sys
+import tempfile
+
+import boto3
+
+BUCKET = "{{ backup_bucket }}"
+PREFIX = "{{ backup_prefix }}"
+DATABASE = "{{ app_db_name }}"
+REGION = "{{ aws_region }}"
+
+
+def newest_key(s3):
+    newest = None
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=PREFIX + "/"):
+        for item in page.get("Contents", []):
+            if newest is None or item["LastModified"] > newest["LastModified"]:
+                newest = item
+    if newest is None:
+        raise SystemExit("No backups found")
+    return newest["Key"]
+
+
+def main():
+    s3 = boto3.client("s3", region_name=REGION)
+    key = sys.argv[1] if len(sys.argv) > 1 else newest_key(s3)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "restore.dump")
+        s3.download_file(BUCKET, key, path)
+        subprocess.run(
+            ["pg_restore", "--clean", "--if-exists", "--dbname", DATABASE, path],
+            check=True,
+        )
+    print(f"Restored s3://{BUCKET}/{key}")
+
+
+if __name__ == "__main__":
+    main()

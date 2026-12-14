@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Print a short-lived registry password, obtained with the instance role."""
+import base64
+
+import boto3
+
+client = boto3.client("ecr", region_name="{{ aws_region }}")
+token = client.get_authorization_token()["authorizationData"][0]["authorizationToken"]
+print(base64.b64decode(token).decode().split(":", 1)[1])

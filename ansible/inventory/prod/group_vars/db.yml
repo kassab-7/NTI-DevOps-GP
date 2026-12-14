@@ -1,0 +1,14 @@
+---
+postgres_version: 16
+db_data_volume_id: vol-01b9f613e28b5bd66
+db_data_mount: /var/lib/postgresql
+db_data_fstype: ext4
+
+backup_bucket: nti-backups-kassab7
+backup_prefix: db-backups
+backup_dir: /var/backups/nti
+backup_schedule: "*-*-* 02:00:00"
+
+hardening_firewall_rules:
+  - { port: 5432, proto: tcp, from_ip: 10.0.10.0/24 }
+  - { port: 5432, proto: tcp, from_ip: 10.0.11.0/24 }

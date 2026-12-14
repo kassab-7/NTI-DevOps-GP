@@ -1,0 +1,9 @@
+# Managed by Ansible
+# Local administration through the postgres OS user
+local   all   postgres                 peer
+local   all   all                      peer
+
+# The app database accepts only the app user, from the app subnets, over TLS with a password
+{% for cidr in app_subnet_cidrs %}
+hostssl {{ app_db_name }}   {{ app_db_user }}   {{ cidr }}   scram-sha-256
+{% endfor %}

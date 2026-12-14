@@ -1,0 +1,115 @@
+---
+- name: Work out the device path of the data volume
+  ansible.builtin.set_fact:
+    postgres_data_device: "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_{{ db_data_volume_id | replace('-', '') }}"
+
+- name: Check the data volume is attached
+  ansible.builtin.stat:
+    path: "{{ postgres_data_device }}"
+  register: postgres_device_stat
+
+- name: Stop if the data volume is missing
+  ansible.builtin.assert:
+    that: postgres_device_stat.stat.exists
+    fail_msg: "Data volume {{ db_data_volume_id }} is not attached to this server"
+    quiet: true
+
+- name: Format the data volume (only if it has no filesystem)
+  community.general.filesystem:
+    fstype: "{{ db_data_fstype }}"
+    dev: "{{ postgres_data_device }}"
+
+- name: Create the PostgreSQL mount point
+  ansible.builtin.file:
+    path: "{{ db_data_mount }}"
+    state: directory
+    mode: "0755"
+
+- name: Mount the data volume (and on every reboot)
+  ansible.posix.mount:
+    path: "{{ db_data_mount }}"
+    src: "{{ postgres_data_device }}"
+    fstype: "{{ db_data_fstype }}"
+    opts: defaults,nofail
+    state: mounted
+
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - "postgresql-{{ postgres_version }}"
+      - postgresql-client
+      - python3-psycopg2
+    state: present
+
+- name: Give the mounted volume to the postgres user
+  ansible.builtin.file:
+    path: "{{ db_data_mount }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0755"
+
+- name: Configure PostgreSQL
+  ansible.builtin.template:
+    src: nti.conf.j2
+    dest: "/etc/postgresql/{{ postgres_version }}/main/conf.d/90-nti.conf"
+    owner: postgres
+    group: postgres
+    mode: "0644"
+  notify: Restart postgresql
+
+- name: Allow connections only from the app servers, with password and TLS
+  ansible.builtin.template:
+    src: pg_hba.conf.j2
+    dest: "/etc/postgresql/{{ postgres_version }}/main/pg_hba.conf"
+    owner: postgres
+    group: postgres
+    mode: "0640"
+  notify: Reload postgresql
+
+- name: Make sure PostgreSQL runs and starts on boot
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Create the application user (no special privileges)
+  community.postgresql.postgresql_user:
+    name: "{{ secrets_db_credentials.DB_USER }}"
+    password: "{{ secrets_db_credentials.DB_PASSWORD }}"
+    role_attr_flags: NOSUPERUSER,NOCREATEDB,NOCREATEROLE
+    no_password_changes: true
+  become: true
+  become_user: postgres
+  no_log: true
+
+- name: Create the application database owned by that user
+  community.postgresql.postgresql_db:
+    name: "{{ app_db_name }}"
+    owner: "{{ app_db_user }}"
+    encoding: UTF8
+  become: true
+  become_user: postgres
+
+- name: Remove the default right of everyone to connect to the database
+  community.postgresql.postgresql_privs:
+    database: "{{ app_db_name }}"
+    role: PUBLIC
+    type: database
+    privs: CONNECT
+    state: absent
+  become: true
+  become_user: postgres
+
+- name: Allow only the application user to connect
+  community.postgresql.postgresql_privs:
+    database: "{{ app_db_name }}"
+    role: "{{ app_db_user }}"
+    type: database
+    privs: CONNECT
+    state: present
+  become: true
+  become_user: postgres

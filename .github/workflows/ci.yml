@@ -28,3 +28,20 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t nti-app:ci .
+
+  lint-ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ansible and ansible-lint
+        run: pip install ansible ansible-lint
+
+      - name: Lint Ansible code
+        run: ansible-lint ansible/
