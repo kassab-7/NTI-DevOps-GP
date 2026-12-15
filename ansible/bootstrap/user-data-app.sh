@@ -1,19 +1,3 @@
 #!/bin/bash
-# Launch template user data for app servers.
-# A new instance installs Ansible, pulls this repository and configures itself.
-set -euxo pipefail
-exec > >(tee /var/log/nti-bootstrap.log) 2>&1
-export DEBIAN_FRONTEND=noninteractive
-
-REPO_URL="https://github.com/kassab-7/NTI-DevOps-GP.git"
-BRANCH="main"
-
-for attempt in 1 2 3 4 5; do
-  apt-get update -y && break || sleep 15
-done
-apt-get install -y ansible git python3-boto3 python3-botocore python3-docker python3-cryptography
-
-for attempt in 1 2 3; do
-  ansible-pull -U "$REPO_URL" -C "$BRANCH" -d /opt/nti-ansible \
-    -i ansible/inventory/prod/hosts_app.yml ansible/app.yml && break || sleep 30
-done
+# Launch template user data: download the bootstrap script from the repository and run it.
+curl --retry 5 --retry-delay 10 -fsSL https://raw.githubusercontent.com/kassab-7/NTI-DevOps-GP/main/ansible/bootstrap/bootstrap-app.sh | bash
