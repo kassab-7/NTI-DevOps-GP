@@ -4,6 +4,14 @@
     name: nginx
     state: present
 
+- name: Disable old TLS versions in the default NGINX settings
+  ansible.builtin.lineinfile:
+    path: /etc/nginx/nginx.conf
+    regexp: '^\s*ssl_protocols\s'
+    line: "\tssl_protocols TLSv1.2 TLSv1.3;"
+    mode: "0644"
+  notify: Reload nginx
+
 - name: Remove the default NGINX site
   ansible.builtin.file:
     path: /etc/nginx/sites-enabled/default
