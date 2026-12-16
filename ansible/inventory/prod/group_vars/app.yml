@@ -1,7 +1,7 @@
 ---
 # Which version of the app image runs. Change this value to deploy a new version.
 ecr_repository: nti-app
-app_image_tag: v1
+app_image_tag: v2
 app_dir: /opt/nti-app
 app_container_name: nti-app
 app_workers: 3

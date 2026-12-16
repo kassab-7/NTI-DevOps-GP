@@ -16,7 +16,7 @@ app = Flask(__name__)
 
 @app.get("/")
 def index():
-    return "Welcome to the Python App!"
+    return "Welcome to the Python App! (v2)"
 
 
 @app.get("/healthz")
