@@ -28,6 +28,7 @@
     subject_alt_name:
       - "DNS:{{ ansible_facts['hostname'] }}"
   register: tls_csr
+  changed_when: false
 
 - name: Create the self-signed certificate
   community.crypto.x509_certificate:

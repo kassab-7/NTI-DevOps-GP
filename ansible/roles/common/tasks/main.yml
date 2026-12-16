@@ -13,9 +13,24 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Apply pending package updates
+- name: Check whether the first-run package update was already done
+  ansible.builtin.stat:
+    path: /var/lib/nti-initial-upgrade-done
+  register: common_upgrade_stamp
+
+- name: Apply pending package updates on the first run (later ones come from unattended-upgrades)
   ansible.builtin.apt:
     upgrade: safe
+  when: not common_upgrade_stamp.stat.exists
+
+- name: Remember that the first-run update is done
+  ansible.builtin.copy:
+    content: "done\n"
+    dest: /var/lib/nti-initial-upgrade-done
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
 
 - name: Keep time synchronised
   ansible.builtin.service:
