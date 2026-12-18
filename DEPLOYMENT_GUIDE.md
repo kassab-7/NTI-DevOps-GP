@@ -1,4 +1,4 @@
-﻿# Deployment Guide
+# Deployment Guide
 
 ## Task 1: Containerize the App
 
@@ -317,7 +317,7 @@ A new version is deployed in four steps, all from Git and the console:
 
 1. Build and push the new image to ECR with a new tag (`v2`).
 2. Change one variable in the repository: `app_image_tag: v2` in `ansible/inventory/prod/group_vars/app.yml`.
-3. Start an Auto Scaling **instance refresh** with *launch before terminating*, minimum healthy percentage 100%, maximum healthy percentage 200% and *skip matching* turned off.
+3. Start an Auto Scaling **instance refresh** with *skip matching* turned off (the other settings are in the screenshot below).
 4. Each new server starts, configures itself with Ansible (which now pulls `v2`), and joins the load balancer. Only when it is healthy is an old server removed, and the load balancer drains its connections first, so the capacity never drops.
 
 The change that was deployed: the home page text became `Welcome to the Python App! (v2)`.
@@ -387,7 +387,7 @@ The reason for each resource is in the table "Why each AWS resource was used". T
 | `ansible-pull` run by the instance itself at first boot | Auto Scaling creates servers at any time, so each new server must configure itself. There is no control machine to maintain and no SSH. | A pre-built image (Packer): faster boot, but every change needs a new image. Or Ansible over Session Manager from a control host: more moving parts. |
 | Launch template user data is only two lines and downloads the bootstrap script from the repository | A long script in user data was copied wrongly once and broke a launch. A short loader cannot be damaged that way, and the bootstrap logic changes through Git instead of through new template versions. | Full script inside user data. |
 | App version is one variable (`app_image_tag`) in the repository | A deployment is a normal Git change that is reviewed and can be reverted. | Editing servers directly. |
-| Deployments with an Auto Scaling **instance refresh**, minimum healthy 100% and maximum healthy 200% ("launch before terminating") | The new servers are created, configured and healthy before the old ones are removed, and the load balancer drains the old ones. The capacity never drops. | Updating the container in place on each server: that restarts the app and drops requests. A blue/green setup with two load balancer target groups would also work but needs more infrastructure. |
+| Deployments with an Auto Scaling **instance refresh** that starts new servers before removing old ones (minimum healthy 100%) | The new servers are created, configured and healthy before the old ones are removed, and the load balancer drains the old ones. The capacity never drops. | Updating the container in place on each server: that restarts the app and drops requests. A blue/green setup with two load balancer target groups would also work but needs more infrastructure. |
 | Database credentials read from Secrets Manager by the instance role, with `no_log` | The secret never appears in the repository, in the logs or in the Ansible output. | Ansible Vault: needs a vault password to be delivered to every server. |
 | PostgreSQL `hostssl` rules with SCRAM passwords, restricted to the app subnets | Connections must be encrypted and come from the app servers only. The network (security group) and the database (`pg_hba.conf`) both enforce it. | `host` rules without TLS. |
 | First-run package update only, then unattended security updates | Running `apt upgrade` on every Ansible run reports changes and breaks idempotency. Unattended-upgrades keeps security patches coming. | A scheduled maintenance playbook. |
