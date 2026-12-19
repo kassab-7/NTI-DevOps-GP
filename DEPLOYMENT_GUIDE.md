@@ -160,7 +160,7 @@ curl -k https://<alb-dns>/healthz     -> OK
 3. Launch template `nti-app-lt`.
 4. EC2 instance `nti-db`, then the EBS volume `nti-db-data` (it is a separate volume and stays after the instance is gone, so it must be deleted by hand).
 5. NAT Gateway `nti-nat`, wait until it shows *Deleted*, then release its Elastic IP.
-6. Security groups `app-sg`, `db-sg`, `alb-sg` (in this order), then the VPC `nti-vpc` (this removes the subnets, route tables and Internet Gateway).
+6. Security groups `db-sg`, `app-sg`, `alb-sg` (in this order), then the VPC `nti-vpc` (this removes the subnets, route tables and Internet Gateway).
 7. ECR repository `nti-app` (delete with its images).
 8. Secrets Manager secret `nti/db-credentials` (the console schedules deletion; set the shortest recovery window).
 9. ACM certificate.
@@ -405,4 +405,35 @@ The reason for each resource is in the table "Why each AWS resource was used". T
 ### What I would do with more time
 
 Terraform for the infrastructure, a second NAT Gateway, database replication with automatic failover (or RDS), a real domain with a public certificate, centralised logs and alarms in CloudWatch, and a pipeline that builds, tests and pushes the image and then starts the instance refresh.
+
+
+---
+
+## Teardown: everything was deleted
+
+All AWS resources created for Tasks 2 and 3 were deleted in the reverse order of how they were built. This is the order that was actually used, with a screenshot after each step.
+
+| # | Resource | Notes | Evidence |
+|---|---|---|---|
+| 1 | Auto Scaling group `nti-asg` | deleting it terminates its instances | ![](docs/t3-30-asg-deleted.png) ![](docs/t3-31-instances-terminating.png) |
+| 2 | Load balancer `nti-alb` | its listeners are deleted with it | ![](docs/t3-32-alb-deleted.png) |
+| 3 | Target group `nti-tg` | only possible after the load balancer is gone | ![](docs/t3-33-tg-deleted.png) |
+| 4 | Launch template `nti-app-lt` | all 3 versions | ![](docs/t3-34-lt-deleted.png) |
+| 5 | EC2 instance `nti-db` | | ![](docs/t3-35-all-instances-terminated.png) |
+| 6 | EBS volume `nti-db-data` | kept on purpose after the instance was deleted (delete on termination was off), so it was deleted by hand | ![](docs/t3-36-volumes-deleted.png) |
+| 7 | NAT Gateway `nti-nat` | | ![](docs/t3-37-nat-deleted.png) |
+| 8 | Elastic IP | an Elastic IP that is not attached is still charged, so it was released | ![](docs/t3-38-eip-released.png) |
+| 9 | Security groups `db-sg`, `app-sg`, `alb-sg` | **in this order**: a group cannot be deleted while another group's rule still refers to it (`app-sg` refers to `alb-sg`, `db-sg` refers to `app-sg`) | ![](docs/t3-39-sgs-deleted.png) |
+| 10 | VPC `nti-vpc` | removes its subnets, route tables and Internet Gateway | ![](docs/t3-40-vpc-deleted.png) |
+| 11 | ECR repository `nti-app` | with the images `v1` and `v2` | ![](docs/t3-41-ecr-deleted.png) |
+| 12 | Secret `nti/db-credentials` | Secrets Manager does not delete a secret immediately: it is scheduled for deletion after the shortest waiting period (7 days) | ![](docs/t3-42-secret-deleted.png) |
+| 13 | ACM certificate | | ![](docs/t3-43-acm-deleted.png) |
+| 14 | S3 bucket for backups | the bucket was emptied first, then deleted | ![](docs/t3-44-s3-deleted.png) |
+| 15 | IAM roles `nti-app-role` and `nti-db-role`, user `nti-ecr-push` (its access key first) | | ![](docs/t3-45-iam-roles-clean.png) ![](docs/t3-45-iam-user-clean.png) |
+
+The access key that was used to push the images from a workstation was deleted, and the local AWS credentials file on that workstation was removed.
+
+**Final check.** The EC2 dashboard shows no instances, volumes, load balancers or Elastic IPs in eu-north-1, and the only VPC left is the default one that every account has.
+
+![EC2 dashboard after the teardown](docs/t3-46-ec2-dashboard-empty.png)
 
